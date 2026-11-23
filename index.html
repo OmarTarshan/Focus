@@ -1,0 +1,1898 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Focus — Smart Task Manager | Eng/ Omar Tarshan</title>
+
+  <!-- Google Fonts: Inter, Plus Jakarta Sans, Cinzel (for OT Crest), Cairo (for Arabic copyright/text) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700&family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Cairo', 'system-ui', 'sans-serif'],
+            display: ['"Plus Jakarta Sans"', 'Inter', 'Cairo', 'sans-serif'],
+            serifCrest: ['Cinzel', 'Georgia', 'serif'],
+            arabic: ['Cairo', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            indigoBrand: {
+              50: '#EEF2FF',
+              100: '#E0E7FF',
+              400: '#818CF8',
+              500: '#6366F1',
+              600: '#4F46E5',
+              700: '#4338CA',
+            },
+            neon: {
+              cyan: '#00F0FF',
+              crimson: '#FF0055',
+              bg: '#07080C',
+              card: '#11131A',
+              border: '#1E2333',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* ==================== CSS VARIABLES & THEME SYSTEM ==================== */
+    :root {
+      --bg-canvas: #F8FAFC;
+      --bg-sidebar: #FFFFFF;
+      --bg-card: #FFFFFF;
+      --border-color: #E2E8F0;
+      --text-primary: #0F172A;
+      --text-secondary: #475569;
+      --text-muted: #64748B;
+      --accent-primary: #4F46E5;
+      --spotlight-color: rgba(79, 70, 229, 0.06);
+    }
+
+    html.dark {
+      --bg-canvas: #07080C;
+      --bg-sidebar: #0B0D14;
+      --bg-card: rgba(17, 19, 26, 0.88);
+      --border-color: #1F2436;
+      --text-primary: #F8FAFC;
+      --text-secondary: #CBD5E1;
+      --text-muted: #94A3B8;
+      --accent-primary: #00F0FF;
+      --spotlight-color: rgba(0, 240, 255, 0.11);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: 'Inter', 'Cairo', sans-serif;
+      transition: background-color 0.35s ease, color 0.35s ease;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* Ambient Neon Background Glows in Dark Mode */
+    html.dark body::before,
+    html.dark body::after {
+      content: '';
+      position: fixed;
+      width: 460px;
+      height: 460px;
+      border-radius: 50%;
+      filter: blur(130px);
+      opacity: 0.12;
+      pointer-events: none;
+      z-index: 0;
+    }
+    html.dark body::before {
+      top: -140px;
+      right: -120px;
+      background: #00F0FF;
+    }
+    html.dark body::after {
+      bottom: -160px;
+      left: -100px;
+      background: #FF0055;
+    }
+
+    /* Interactive Cursor Spotlight on Cards */
+    .spotlight-card {
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-card);
+      border-color: var(--border-color);
+      transition: transform 0.22s ease, border-color 0.25s ease, box-shadow 0.25s ease, background-color 0.3s ease;
+    }
+    .spotlight-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), var(--spotlight-color), transparent 70%);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .spotlight-card:hover::before {
+      opacity: 1;
+    }
+    html.dark .spotlight-card:hover {
+      border-color: rgba(0, 240, 255, 0.38);
+      box-shadow: 0 10px 30px -10px rgba(0, 240, 255, 0.16);
+    }
+
+    /* Animated Shimmer on Progress Bar */
+    .progress-shimmer {
+      position: relative;
+      overflow: hidden;
+    }
+    .progress-shimmer::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.38), transparent);
+      transform: translateX(-100%);
+      animation: shimmerSlide 2.2s infinite;
+    }
+    @keyframes shimmerSlide {
+      100% { transform: translateX(100%); }
+    }
+
+    /* Animated Circular Checkbox & SVG Stroke */
+    .task-check-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .task-check-btn:hover {
+      transform: scale(1.1);
+    }
+    .check-stroke {
+      stroke-dasharray: 24;
+      stroke-dashoffset: 24;
+      animation: drawCheck 0.28s ease-out forwards;
+    }
+    @keyframes drawCheck {
+      to { stroke-dashoffset: 0; }
+    }
+
+    /* Task Entry & Drag-and-Drop States */
+    @keyframes taskPopIn {
+      from { opacity: 0; transform: translateY(8px) scale(0.99); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .task-enter {
+      animation: taskPopIn 0.24s ease-out;
+    }
+    .dragging {
+      opacity: 0.45;
+      transform: scale(0.98);
+    }
+    .drag-over {
+      border-color: #4F46E5 !important;
+      box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.35) !important;
+    }
+    html.dark .drag-over {
+      border-color: #00F0FF !important;
+      box-shadow: 0 0 0 2px rgba(0, 240, 255, 0.45) !important;
+    }
+
+    /* Glowing Neon Portfolio Buttons */
+    .btn-neon-cyan {
+      border: 1px solid rgba(0, 240, 255, 0.55);
+      color: #0891B2;
+      transition: all 0.25s ease;
+    }
+    html.dark .btn-neon-cyan {
+      color: #00F0FF;
+      background: rgba(0, 240, 255, 0.06);
+    }
+    .btn-neon-cyan:hover {
+      background: #00F0FF;
+      color: #07080C;
+      box-shadow: 0 0 22px rgba(0, 240, 255, 0.55);
+      transform: translateY(-1px);
+    }
+
+    .btn-neon-crimson {
+      border: 1px solid rgba(255, 0, 85, 0.55);
+      color: #E11D48;
+      transition: all 0.25s ease;
+    }
+    html.dark .btn-neon-crimson {
+      color: #FF0055;
+      background: rgba(255, 0, 85, 0.06);
+    }
+    .btn-neon-crimson:hover {
+      background: #FF0055;
+      color: #FFFFFF;
+      box-shadow: 0 0 22px rgba(255, 0, 85, 0.55);
+      transform: translateY(-1px);
+    }
+
+    /* Gold Metallic Text Gradient for OT Brand */
+    .gold-text {
+      background: linear-gradient(135deg, #F5E1A4 0%, #D4AF37 45%, #AA7C11 75%, #F8E8B0 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    /* Pomodoro SVG Ring */
+    .pomo-ring {
+      transition: stroke-dashoffset 0.5s linear;
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.6);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Full-Screen Particle Confetti Canvas -->
+  <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-[100]"></canvas>
+
+  <!-- Floating Toast Notification with Undo -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 flex items-center gap-3 bg-[#0F172A] dark:bg-[#141824] text-white px-4 py-3 rounded-xl shadow-2xl border border-slate-700/80 dark:border-neon-cyan/30 transform translate-y-24 opacity-0 transition-all duration-300 pointer-events-none">
+    <span id="toast-icon" class="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+      <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+    </span>
+    <span id="toast-message" class="text-xs sm:text-sm font-medium">Task updated</span>
+    <button id="toast-undo-btn" onclick="executeUndo()" class="hidden ml-2 px-2.5 py-1 rounded-lg bg-indigoBrand-600 dark:bg-neon-cyan dark:text-[#07080C] text-white text-xs font-bold hover:opacity-90 transition cursor-pointer pointer-events-auto">
+      Undo
+    </button>
+  </div>
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebar-backdrop" onclick="toggleMobileSidebar()" class="fixed inset-0 bg-black/50 backdrop-blur-xs z-30 hidden lg:hidden"></div>
+
+  <!-- ==================== MAIN APP SHELL ==================== -->
+  <div class="relative z-10 flex min-h-screen w-full">
+
+    <!-- ==================== LEFT SIDEBAR ==================== -->
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-72 shrink-0 bg-white dark:bg-[#0B0D14] border-r border-[#E2E8F0] dark:border-[#1F2436] flex flex-col justify-between overflow-y-auto p-5 transform -translate-x-full lg:translate-x-0 transition-transform duration-300">
+      
+      <div class="space-y-6">
+        <!-- Brand Header: Focus Logo + Compact Metallic Gold OT Monogram Badge -->
+        <div class="flex items-center justify-between gap-2">
+          <button onclick="switchView('all')" class="flex items-center gap-2.5 group cursor-pointer text-left">
+            <div class="w-9 h-9 rounded-xl bg-[#4F46E5] dark:bg-gradient-to-br dark:from-[#00F0FF] dark:to-[#4F46E5] flex items-center justify-center shadow-md shadow-indigo-500/25 dark:shadow-cyan-500/20 transition-transform group-hover:scale-105">
+              <svg class="w-5 h-5 text-white dark:text-[#07080C]" viewBox="0 0 24 24" fill="none">
+                <path d="M5 12.5L9.8 17.3L19 7.5" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+            <div>
+              <span class="font-display font-bold text-xl tracking-tight text-[#0F172A] dark:text-white leading-none block">Focus</span>
+              <span class="text-[10px] font-medium text-[#64748B] dark:text-slate-400">by Eng/ Omar Tarshan</span>
+            </div>
+          </button>
+
+          <!-- Compact Metallic Gold OT Monogram Badge -->
+          <button onclick="openDevModal()" title="Eng/ Omar Tarshan — Developer Card" class="flex flex-col items-center px-2 py-1 rounded-xl bg-[#0B0D14] border border-[#D4AF37]/40 hover:border-[#D4AF37] shadow-sm transition-all hover:scale-105 cursor-pointer">
+            <svg class="w-6 h-6" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="goldGradSmall" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#FFF2C2"/>
+                  <stop offset="40%" stop-color="#D4AF37"/>
+                  <stop offset="75%" stop-color="#9A6E14"/>
+                  <stop offset="100%" stop-color="#F6E29E"/>
+                </linearGradient>
+              </defs>
+              <!-- T Top Bar -->
+              <path d="M18 18H82V31C76 26 68 25 57 25V84L44 92V25C33 25 24 26 18 31V18Z" fill="url(#goldGradSmall)"/>
+              <!-- Intertwined O Crest -->
+              <path d="M50 22C30 22 22 36 22 52C22 69 32 82 50 82C68 82 78 69 78 52C78 36 70 22 50 22ZM50 72C39 72 34 62 34 52C34 41 39 32 50 32C61 32 66 41 66 52C66 62 61 72 50 72Z" fill="url(#goldGradSmall)" fill-opacity="0.92"/>
+            </svg>
+            <span class="font-serifCrest text-[6px] tracking-[0.14em] gold-text font-bold leading-none mt-0.5">OMAR TARSHAN</span>
+          </button>
+        </div>
+
+        <!-- Primary Navigation Views -->
+        <nav class="space-y-1">
+          <button onclick="switchView('all')" data-nav="all" class="sidebar-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer">
+            <span class="flex items-center gap-3">
+              <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+              <span>All tasks</span>
+            </span>
+            <span id="cnt-all" class="text-xs font-semibold">0</span>
+          </button>
+
+          <button onclick="switchView('today')" data-nav="today" class="sidebar-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer">
+            <span class="flex items-center gap-3">
+              <svg class="w-4 h-4 shrink-0 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+              <span>Today</span>
+            </span>
+            <span id="cnt-today" class="text-xs font-semibold">0</span>
+          </button>
+
+          <button onclick="switchView('upcoming')" data-nav="upcoming" class="sidebar-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer">
+            <span class="flex items-center gap-3">
+              <svg class="w-4 h-4 shrink-0 text-sky-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              <span>Upcoming</span>
+            </span>
+            <span id="cnt-upcoming" class="text-xs font-semibold">0</span>
+          </button>
+
+          <button onclick="switchView('timeline')" data-nav="timeline" class="sidebar-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer">
+            <span class="flex items-center gap-3">
+              <svg class="w-4 h-4 shrink-0 text-purple-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <span>Timeline</span>
+            </span>
+            <span id="cnt-timeline" class="text-xs font-semibold">0</span>
+          </button>
+
+          <button onclick="switchView('completed')" data-nav="completed" class="sidebar-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer">
+            <span class="flex items-center gap-3">
+              <svg class="w-4 h-4 shrink-0 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <span>Completed</span>
+            </span>
+            <span id="cnt-completed" class="text-xs font-semibold">0</span>
+          </button>
+
+          <button onclick="switchView('archive')" data-nav="archive" class="sidebar-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer">
+            <span class="flex items-center gap-3">
+              <svg class="w-4 h-4 shrink-0 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
+              <span>Archive</span>
+            </span>
+            <span id="cnt-archive" class="text-xs font-semibold">0</span>
+          </button>
+        </nav>
+
+        <!-- LISTS Section -->
+        <div>
+          <div class="flex items-center justify-between px-3 mb-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">LISTS</span>
+            <button onclick="openNewListModal()" class="text-[11px] font-semibold text-[#4F46E5] dark:text-[#00F0FF] hover:underline cursor-pointer">+ New List</button>
+          </div>
+          <div id="sidebar-lists" class="space-y-1">
+            <!-- Dynamically rendered custom + default lists -->
+          </div>
+        </div>
+
+        <!-- Mini Pomodoro Focus Widget -->
+        <div class="p-4 rounded-2xl bg-[#F8FAFC] dark:bg-[#11131A] border border-[#E2E8F0] dark:border-[#1F2436]">
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-1.5">
+              <span id="pomo-status-dot" class="w-2 h-2 rounded-full bg-indigoBrand-600 dark:bg-neon-cyan"></span>
+              <span class="text-xs font-bold text-[#0F172A] dark:text-white">Pomodoro</span>
+            </div>
+            <div class="flex bg-slate-200/70 dark:bg-[#07080C] p-0.5 rounded-lg text-[10px] font-semibold">
+              <button onclick="setPomoMode('focus')" id="pomo-btn-focus" class="px-2 py-0.5 rounded-md bg-white dark:bg-[#1F2436] text-[#4F46E5] dark:text-[#00F0FF] shadow-2xs cursor-pointer">25m</button>
+              <button onclick="setPomoMode('break')" id="pomo-btn-break" class="px-2 py-0.5 rounded-md text-[#64748B] dark:text-slate-400 cursor-pointer">5m</button>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-3.5">
+            <!-- SVG Progress Ring -->
+            <div class="relative w-14 h-14 shrink-0 flex items-center justify-center">
+              <svg class="w-14 h-14" viewBox="0 0 56 56">
+                <circle cx="28" cy="28" r="23" fill="none" stroke="currentColor" stroke-width="4" class="text-slate-200 dark:text-slate-800" />
+                <circle id="pomo-ring-circle" cx="28" cy="28" r="23" fill="none" stroke="url(#pomoGrad)" stroke-width="4" stroke-linecap="round" stroke-dasharray="144.5" stroke-dashoffset="0" class="pomo-ring" />
+                <defs>
+                  <linearGradient id="pomoGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#4F46E5" />
+                    <stop offset="100%" stop-color="#00F0FF" />
+                  </linearGradient>
+                </defs>
+              </svg>
+              <span id="pomo-time-display" class="absolute font-mono text-xs font-bold text-[#0F172A] dark:text-white">25:00</span>
+            </div>
+
+            <div class="min-w-0 flex-1">
+              <p id="pomo-task-name" class="text-[11px] font-medium text-[#475569] dark:text-slate-300 truncate" title="Select a task to focus">Ready to focus</p>
+              <div class="flex items-center gap-1.5 mt-2">
+                <button id="pomo-toggle-btn" onclick="togglePomo()" class="flex-1 py-1.5 px-2.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-[#00F0FF] dark:text-[#07080C] dark:hover:opacity-90 text-white text-[11px] font-bold transition cursor-pointer">
+                  Start
+                </button>
+                <button onclick="resetPomo()" title="Reset Timer" class="p-1.5 rounded-lg bg-slate-200/80 dark:bg-[#1E2333] text-[#475569] dark:text-slate-300 hover:text-[#0F172A] dark:hover:text-white transition cursor-pointer">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Sidebar Controls -->
+      <div class="pt-5 mt-6 border-t border-[#E2E8F0] dark:border-[#1F2436] space-y-3">
+        <!-- Dark / Neon Mode Switch -->
+        <div class="flex items-center justify-between px-1">
+          <span class="flex items-center gap-2 text-xs font-medium text-[#475569] dark:text-slate-300">
+            <svg class="w-4 h-4 text-indigoBrand-500 dark:text-neon-cyan" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+            Dark / Neon Mode
+          </span>
+          <button id="theme-switch" onclick="toggleTheme()" role="switch" aria-label="Toggle Dark Neon Mode" class="relative w-11 h-6 rounded-full bg-slate-200 dark:bg-neon-cyan/30 border border-transparent dark:border-neon-cyan/60 transition-colors cursor-pointer">
+            <span id="theme-knob" class="block w-4 h-4 rounded-full bg-white dark:bg-neon-cyan shadow-sm transform translate-x-1 dark:translate-x-6 transition-transform"></span>
+          </button>
+        </div>
+
+        <!-- Sound Effects Switch -->
+        <div class="flex items-center justify-between px-1">
+          <span class="flex items-center gap-2 text-xs font-medium text-[#475569] dark:text-slate-300">
+            <svg class="w-4 h-4 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+            Sound Effects
+          </span>
+          <button id="sound-switch" onclick="toggleSound()" role="switch" aria-label="Toggle Sound Effects" class="relative w-11 h-6 rounded-full bg-indigoBrand-600 dark:bg-neon-crimson/40 border border-transparent dark:border-neon-crimson/60 transition-colors cursor-pointer">
+            <span id="sound-knob" class="block w-4 h-4 rounded-full bg-white dark:bg-neon-crimson shadow-sm transform translate-x-6 transition-transform"></span>
+          </button>
+        </div>
+
+        <!-- Developer Card Trigger -->
+        <button onclick="openDevModal()" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-[#0B0D14] text-white border border-[#D4AF37]/30 hover:border-[#D4AF37] transition-all group cursor-pointer">
+          <div class="flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-lg bg-gradient-to-br from-[#F5E1A4] to-[#AA7C11] text-[#07080C] font-serifCrest font-bold text-xs flex items-center justify-center">OT</span>
+            <div class="text-left">
+              <p class="text-xs font-bold leading-tight">Eng/ Omar Tarshan</p>
+              <p class="text-[10px] text-slate-400">Portfolio & QR Card</p>
+            </div>
+          </div>
+          <svg class="w-4 h-4 text-[#D4AF37] group-hover:translate-x-0.5 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- ==================== MAIN WORKSPACE ==================== -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <main class="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-8 pt-6 sm:pt-9 pb-12 space-y-6">
+
+        <!-- Header Row -->
+        <header class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="flex items-center gap-3">
+            <!-- Mobile Hamburger -->
+            <button onclick="toggleMobileSidebar()" class="lg:hidden p-2.5 rounded-xl bg-white dark:bg-[#11131A] border border-[#E2E8F0] dark:border-[#1F2436] text-[#0F172A] dark:text-white cursor-pointer">
+              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
+            <div>
+              <h1 id="page-title" class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-[#0F172A] dark:text-white">My Tasks</h1>
+              <p id="page-subtitle" class="text-sm text-[#64748B] dark:text-slate-400 mt-0.5">Stay organized and focused on your goals.</p>
+            </div>
+          </div>
+
+          <!-- Right Controls: Search + Sort + Backup -->
+          <div class="flex flex-wrap items-center gap-2.5">
+            <!-- Search Input with '/' shortcut badge -->
+            <div class="relative flex-1 sm:flex-initial sm:w-56">
+              <svg class="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              <input id="search-input" oninput="renderApp()" type="text" placeholder="Search tasks" class="w-full bg-white dark:bg-[#11131A] border border-[#E2E8F0] dark:border-[#1F2436] focus:border-[#4F46E5] dark:focus:border-[#00F0FF] rounded-xl pl-10 pr-9 py-2 text-sm text-[#0F172A] dark:text-white placeholder:text-[#94A3B8] focus:outline-none transition-colors" />
+              <kbd class="hidden sm:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-mono text-[#94A3B8] bg-slate-100 dark:bg-[#1E2333] rounded border border-[#E2E8F0] dark:border-slate-700">/</kbd>
+            </div>
+
+            <!-- Sort Dropdown -->
+            <select id="sort-select" onchange="renderApp()" class="bg-white dark:bg-[#11131A] border border-[#E2E8F0] dark:border-[#1F2436] focus:border-[#4F46E5] dark:focus:border-[#00F0FF] rounded-xl px-3 py-2 text-xs sm:text-sm font-medium text-[#475569] dark:text-slate-300 focus:outline-none cursor-pointer">
+              <option value="default">Sort: Default</option>
+              <option value="priority">Sort: Priority</option>
+              <option value="dueDate">Sort: Due Date</option>
+              <option value="alpha">Sort: A-Z</option>
+            </select>
+
+            <!-- Export / Import Backup Button -->
+            <button onclick="openBackupModal()" title="Backup & Restore JSON" class="p-2.5 rounded-xl bg-white dark:bg-[#11131A] border border-[#E2E8F0] dark:border-[#1F2436] text-[#475569] dark:text-slate-300 hover:border-[#4F46E5] dark:hover:border-[#00F0FF] hover:text-[#4F46E5] dark:hover:text-[#00F0FF] transition-colors cursor-pointer">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Progress Card (Matches Focus UI + Shimmer + Motivational Badge) -->
+        <section class="spotlight-card rounded-2xl border px-5 py-4 shadow-xs">
+          <div class="relative z-10 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5">
+            <div class="flex items-center justify-between sm:justify-start gap-3 shrink-0">
+              <span id="progress-label" class="text-sm font-bold text-[#0F172A] dark:text-white">2 of 5 completed</span>
+              <span id="motivation-badge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#EEF2FF] dark:bg-neon-cyan/15 text-[#4F46E5] dark:text-neon-cyan">Building momentum ⚡</span>
+            </div>
+
+            <div class="flex-1 h-2.5 bg-slate-100 dark:bg-[#1E2333] rounded-full overflow-hidden">
+              <div id="progress-bar" class="progress-shimmer h-full rounded-full bg-gradient-to-r from-[#4F46E5] to-[#6366F1] dark:from-[#00F0FF] dark:via-[#4F46E5] dark:to-[#FF0055] transition-all duration-500" style="width: 40%"></div>
+            </div>
+
+            <span id="progress-percent" class="text-sm font-extrabold text-[#4F46E5] dark:text-neon-cyan shrink-0 text-right">40%</span>
+          </div>
+        </section>
+
+        <!-- Rich Quick-Add Task Bar (Hidden in Archive View) -->
+        <section id="quick-add-section" class="spotlight-card rounded-2xl border p-4 shadow-xs">
+          <form onsubmit="handleAddTask(event)" class="relative z-10 flex flex-col xl:flex-row items-stretch xl:items-center gap-2.5">
+            <div class="relative flex-1">
+              <input id="quick-task-input" type="text" dir="auto" required placeholder="What needs to be done?" class="w-full bg-white dark:bg-[#0B0D14] border border-[#E2E8F0] dark:border-[#1F2436] focus:border-[#4F46E5] dark:focus:border-[#00F0FF] rounded-xl px-4 py-2.5 text-sm text-[#0F172A] dark:text-white placeholder:text-[#94A3B8] focus:outline-none transition-colors" />
+              <kbd class="hidden sm:inline-block absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-mono text-[#94A3B8] bg-slate-100 dark:bg-[#1E2333] rounded border border-[#E2E8F0] dark:border-slate-700">N</kbd>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <!-- Priority Selector -->
+              <select id="quick-priority" class="bg-white dark:bg-[#0B0D14] border border-[#E2E8F0] dark:border-[#1F2436] rounded-xl px-3 py-2.5 text-xs font-medium text-[#475569] dark:text-slate-300 focus:outline-none focus:border-[#4F46E5] dark:focus:border-[#00F0FF] cursor-pointer">
+                <option value="high">🔴 High</option>
+                <option value="medium" selected>🟡 Medium</option>
+                <option value="low">🟢 Low</option>
+              </select>
+
+              <!-- Due Date Input + Quick Presets -->
+              <div class="flex items-center bg-white dark:bg-[#0B0D14] border border-[#E2E8F0] dark:border-[#1F2436] rounded-xl px-2.5 py-1.5 gap-1.5">
+                <input id="quick-date" type="date" class="bg-transparent text-xs font-medium text-[#475569] dark:text-slate-300 focus:outline-none cursor-pointer" />
+                <button type="button" onclick="setQuickDate(0)" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#1E2333] hover:bg-indigoBrand-50 dark:hover:bg-neon-cyan/20 text-[10px] font-semibold text-[#475569] dark:text-slate-300 cursor-pointer">Today</button>
+                <button type="button" onclick="setQuickDate(1)" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#1E2333] hover:bg-indigoBrand-50 dark:hover:bg-neon-cyan/20 text-[10px] font-semibold text-[#475569] dark:text-slate-300 cursor-pointer">Tmrw</button>
+              </div>
+
+              <!-- Tag / List Selector -->
+              <select id="quick-list" class="bg-white dark:bg-[#0B0D14] border border-[#E2E8F0] dark:border-[#1F2436] rounded-xl px-3 py-2.5 text-xs font-medium text-[#475569] dark:text-slate-300 focus:outline-none focus:border-[#4F46E5] dark:focus:border-[#00F0FF] cursor-pointer">
+                <!-- Populated dynamically from lists -->
+              </select>
+
+              <!-- Submit Button -->
+              <button type="submit" class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] dark:bg-gradient-to-r dark:from-[#00F0FF] dark:to-[#4F46E5] dark:text-[#07080C] text-white text-sm font-bold shadow-md shadow-indigo-600/20 dark:shadow-cyan-500/25 active:scale-[0.98] transition-all cursor-pointer">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                <span>Add Task</span>
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Filter Pills Row (Shown on standard list views) -->
+        <div id="filter-row" class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <button onclick="setStatusFilter('all')" data-status="all" class="status-pill px-4 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer">All</button>
+            <button onclick="setStatusFilter('active')" data-status="active" class="status-pill px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer">Active</button>
+            <button onclick="setStatusFilter('completed')" data-status="completed" class="status-pill px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer">Completed</button>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span class="hidden sm:inline text-[11px] text-[#94A3B8]">Drag tasks to reorder · Click title for subtasks</span>
+            <button onclick="archiveCompletedTasks()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#11131A] border border-[#E2E8F0] dark:border-[#1F2436] hover:border-amber-400 text-xs font-semibold text-[#475569] dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
+              <span>Clear Completed to Archive</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- ==================== DYNAMIC CONTENT CONTAINER (Tasks / Timeline / Archive) ==================== -->
+        <section id="workspace-content" class="space-y-3 min-h-[260px]">
+          <!-- Rendered by JS -->
+        </section>
+
+      </main>
+
+      <!-- ==================== FOOTER & OMAR TARSHAN BRANDING ==================== -->
+      <footer class="mt-auto border-t border-[#E2E8F0] dark:border-[#1F2436] bg-white/75 dark:bg-[#0B0D14]/90 backdrop-blur-md">
+        <div class="max-w-5xl mx-auto px-4 sm:px-8 py-8 flex flex-col items-center text-center space-y-5">
+          
+          <!-- Metallic Gold OT Monogram Logo -->
+          <div class="flex flex-col items-center">
+            <svg class="w-12 h-12 drop-shadow-[0_4px_12px_rgba(212,175,55,0.3)]" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="goldGradFooter" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#FFF2C2"/>
+                  <stop offset="35%" stop-color="#D4AF37"/>
+                  <stop offset="70%" stop-color="#9A6E14"/>
+                  <stop offset="100%" stop-color="#F6E29E"/>
+                </linearGradient>
+              </defs>
+              <path d="M16 16H84V30C77 25 69 24 57 24V85L43 93V24C31 24 23 25 16 30V16Z" fill="url(#goldGradFooter)"/>
+              <path d="M50 21C29 21 21 35 21 52C21 70 31 83 50 83C69 83 79 70 79 52C79 35 71 21 50 21ZM50 73C38 73 33 63 33 52C33 41 38 31 50 31C62 31 67 41 67 52C67 63 62 73 50 73Z" fill="url(#goldGradFooter)" fill-opacity="0.93"/>
+            </svg>
+            <span class="font-serifCrest text-base sm:text-lg tracking-[0.22em] gold-text font-bold mt-1">OMAR TARSHAN</span>
+          </div>
+
+          <!-- Glowing Portfolio & Social Action Buttons -->
+          <div class="flex flex-wrap items-center justify-center gap-3">
+            <button onclick="openDevModal()" class="btn-neon-cyan inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold cursor-pointer">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
+              <span>Scan QR</span>
+            </button>
+
+            <a href="mailto:omarturshan9@gmail.com" class="btn-neon-crimson inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+              <span>Email Me</span>
+            </a>
+
+            <button onclick="showToast('Portfolio shortcuts: [N] New Task · [/] Search · [D] Dark/Neon Mode')" class="btn-neon-cyan inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold cursor-pointer">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+              <span>Shortcuts</span>
+            </button>
+          </div>
+
+          <!-- Exact Arabic Copyright Notice -->
+          <p dir="rtl" class="font-arabic text-xs sm:text-sm text-[#64748B] dark:text-slate-400">
+            جميع الحقوق محفوظة لـ <span class="font-bold text-[#0F172A] dark:text-white">Eng/ Omar Tarshan</span> © 2026
+          </p>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 1: DEVELOPER CARD & QR MODAL ==================== -->
+  <div id="dev-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+    <div onclick="closeDevModal()" class="fixed inset-0 bg-black/70 backdrop-blur-xs"></div>
+    <div class="relative z-10 w-full max-w-sm rounded-3xl bg-[#0B0D14] text-white border border-[#D4AF37]/40 shadow-[0_0_50px_rgba(0,240,255,0.18)] p-6 text-center space-y-5 overflow-hidden">
+      <!-- Top Neon Glow Strip -->
+      <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-[#00F0FF] via-[#D4AF37] to-[#FF0055]"></div>
+
+      <button onclick="closeDevModal()" class="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+
+      <div class="flex flex-col items-center pt-1">
+        <svg class="w-12 h-12 mb-1" viewBox="0 0 100 100" fill="none">
+          <defs>
+            <linearGradient id="goldGradModal" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#FFF2C2"/>
+              <stop offset="45%" stop-color="#D4AF37"/>
+              <stop offset="100%" stop-color="#AA7C11"/>
+            </linearGradient>
+          </defs>
+          <path d="M16 16H84V30C77 25 69 24 57 24V85L43 93V24C31 24 23 25 16 30V16Z" fill="url(#goldGradModal)"/>
+          <path d="M50 21C29 21 21 35 21 52C21 70 31 83 50 83C69 83 79 70 79 52C79 35 71 21 50 21ZM50 73C38 73 33 63 33 52C33 41 38 31 50 31C62 31 67 41 67 52C67 63 62 73 50 73Z" fill="url(#goldGradModal)"/>
+        </svg>
+        <h3 class="font-display text-lg font-bold tracking-tight">Eng/ Omar Tarshan</h3>
+        <p class="text-xs text-[#00F0FF] font-medium">Web Developer & Programming Instructor</p>
+      </div>
+
+      <!-- QR Code Container with crisp SVG fallback if my-qr.png isn't in the same folder -->
+      <div class="mx-auto w-48 h-48 p-3 rounded-2xl bg-white shadow-lg flex items-center justify-center">
+        <img
+          id="qr-img"
+          src="my-qr.png"
+          alt="Eng/ Omar Tarshan QR Code"
+          class="w-full h-full object-contain rounded-lg"
+          onerror="this.style.display='none'; document.getElementById('qr-svg-fallback').classList.remove('hidden');"
+        />
+        <!-- Crisp Vector QR Fallback -->
+        <svg id="qr-svg-fallback" class="hidden w-full h-full text-[#07080C]" viewBox="0 0 29 29" fill="currentColor" shape-rendering="crispEdges">
+          <!-- Finder Top-Left -->
+          <path d="M0 0h7v7H0V0zm1 1v5h5V1H1zm1 1h3v3H2V2z"/>
+          <!-- Finder Top-Right -->
+          <path d="M22 0h7v7h-7V0zm1 1v5h5V1h-5zm1 1h3v3h-3V2z"/>
+          <!-- Finder Bottom-Left -->
+          <path d="M0 22h7v7H0v-7zm1 1v5h5v-5H1zm1 1h3v3H2v-3z"/>
+          <!-- Alignment & Data Pattern -->
+          <path d="M9 1h2v2H9V1zm4 0h3v1h-3V1zm5 0h2v3h-2V1zM8 4h3v2H8V4zm5 1h4v2h-4V5zm-3 3h2v3h-2V8zm4 0h5v2h-5V8zM1 9h4v2H1V9zm6 1h2v4H7v-4zm5 1h3v3h-3v-3zm5 1h3v2h-3v-2zm5-2h5v2h-5v-2zM2 13h3v3H2v-3zm8 2h2v3h-2v-3zm4 1h4v2h-4v-2zm6 0h3v4h-3v-4zm4-1h4v3h-4v-3zM1 18h5v2H1v-2zm7 1h3v2H8v-2zm5 0h2v4h-2v-4zm4 2h3v3h-3v-3zm5 0h5v5h-5v-5zm1 1v3h3v-3h-3zm1 1h1v1h-1v-1zM9 23h3v3H9v-3zm5 2h4v3h-4v-3zm5 1h2v3h-2v-3zm5 1h4v2h-4v-2z"/>
+        </svg>
+      </div>
+
+      <p dir="rtl" class="font-arabic text-xs text-slate-400">امسح الكود للتواصل السريع وزيارة البورتفوليو والكورسات</p>
+      <p dir="rtl" class="font-arabic text-[11px] text-slate-500 border-t border-white/10 pt-3">جميع الحقوق محفوظة لـ Eng/ Omar Tarshan © 2026</p>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: ADD CUSTOM LIST ==================== -->
+  <div id="new-list-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+    <div onclick="closeNewListModal()" class="fixed inset-0 bg-black/50 backdrop-blur-xs"></div>
+    <div class="relative z-10 w-full max-w-sm rounded-2xl bg-white dark:bg-[#11131A] border border-[#E2E8F0] dark:border-[#1F2436] p-6 shadow-2xl space-y-4">
+      <h3 class="font-display font-bold text-lg text-[#0F172A] dark:text-white">Create New List</h3>
+      <form onsubmit="handleCreateList(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-[#64748B] dark:text-slate-400 mb-1.5">List Name</label>
+          <input id="new-list-name" type="text" required maxlength="22" placeholder="e.g., Freelance, Gym, Courses" class="w-full bg-[#F8FAFC] dark:bg-[#07080C] border border-[#E2E8F0] dark:border-[#1F2436] rounded-xl px-3.5 py-2.5 text-sm text-[#0F172A] dark:text-white focus:outline-none focus:border-[#4F46E5] dark:focus:border-[#00F0FF]" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-[#64748B] dark:text-slate-400 mb-1.5">Dot Color</label>
+          <div id="color-picker-row" class="flex items-center gap-2.5">
+            <!-- Color buttons populated by JS -->
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeNewListModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-[#64748B] hover:bg-slate-100 dark:hover:bg-[#1E2333] cursor-pointer">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-[#4F46E5] dark:bg-[#00F0FF] dark:text-[#07080C] text-white text-xs font-bold cursor-pointer">Create List</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: EDIT TASK ==================== -->
+  <div id="edit-task-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+    <div onclick="closeEditModal()" class="fixed inset-0 bg-black/50 backdrop-blur-xs"></div>
+    <div class="relative z-10 w-full max-w-md rounded-2xl bg-white dark:bg-[#11131A] border border-[#E2E8F0] dark:border-[#1F2436] p-6 shadow-2xl space-y-4">
+      <h3 class="font-display font-bold text-lg text-[#0F172A] dark:text-white">Edit Task</h3>
+      <form onsubmit="handleSaveEdit(event)" class="space-y-3.5">
+        <input type="hidden" id="edit-task-id" />
+        <div>
+          <label class="block text-xs font-semibold text-[#64748B] mb-1">Task Title</label>
+          <input id="edit-task-title" type="text" dir="auto" required class="w-full bg-[#F8FAFC] dark:bg-[#07080C] border border-[#E2E8F0] dark:border-[#1F2436] rounded-xl px-3.5 py-2.5 text-sm text-[#0F172A] dark:text-white focus:outline-none focus:border-[#4F46E5] dark:focus:border-[#00F0FF]" />
+        </div>
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-xs font-semibold text-[#64748B] mb-1">Priority</label>
+            <select id="edit-task-priority" class="w-full bg-[#F8FAFC] dark:bg-[#07080C] border border-[#E2E8F0] dark:border-[#1F2436] rounded-xl px-2.5 py-2 text-xs text-[#0F172A] dark:text-white">
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-[#64748B] mb-1">Due Date</label>
+            <input id="edit-task-date" type="date" class="w-full bg-[#F8FAFC] dark:bg-[#07080C] border border-[#E2E8F0] dark:border-[#1F2436] rounded-xl px-2.5 py-2 text-xs text-[#0F172A] dark:text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-[#64748B] mb-1">List</label>
+            <select id="edit-task-list" class="w-full bg-[#F8FAFC] dark:bg-[#07080C] border border-[#E2E8F0] dark:border-[#1F2436] rounded-xl px-2.5 py-2 text-xs text-[#0F172A] dark:text-white"></select>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeEditModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-[#64748B] hover:bg-slate-100 dark:hover:bg-[#1E2333] cursor-pointer">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-[#4F46E5] dark:bg-[#00F0FF] dark:text-[#07080C] text-white text-xs font-bold cursor-pointer">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 4: JSON BACKUP & IMPORT ==================== -->
+  <div id="backup-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+    <div onclick="closeBackupModal()" class="fixed inset-0 bg-black/50 backdrop-blur-xs"></div>
+    <div class="relative z-10 w-full max-w-md rounded-2xl bg-white dark:bg-[#11131A] border border-[#E2E8F0] dark:border-[#1F2436] p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-display font-bold text-lg text-[#0F172A] dark:text-white">Backup & Restore Data</h3>
+        <button onclick="closeBackupModal()" class="p-1.5 rounded-lg text-[#64748B] hover:bg-slate-100 dark:hover:bg-[#1E2333] cursor-pointer">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <p class="text-xs text-[#64748B] dark:text-slate-400">Your tasks, subtasks, lists, and settings are automatically saved in <code class="font-mono">localStorage</code>. Export a JSON backup or paste JSON below to import.</p>
+      <textarea id="backup-json-area" rows="5" placeholder="Paste exported JSON here to import..." class="w-full bg-[#F8FAFC] dark:bg-[#07080C] border border-[#E2E8F0] dark:border-[#1F2436] rounded-xl p-3 text-xs font-mono text-[#0F172A] dark:text-slate-200 focus:outline-none focus:border-[#4F46E5]"></textarea>
+      <div class="flex flex-wrap gap-2 justify-between">
+        <button onclick="exportDataJSON()" class="px-3.5 py-2 rounded-xl bg-[#4F46E5] dark:bg-[#00F0FF] dark:text-[#07080C] text-white text-xs font-bold cursor-pointer">Download / Copy JSON</button>
+        <div class="flex gap-2">
+          <button onclick="importDataJSON()" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer">Import JSON</button>
+          <button onclick="resetAllData()" class="px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 text-xs font-bold cursor-pointer">Reset Demo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== JAVASCRIPT APPLICATION ENGINE ==================== -->
+  <script>
+    const STORAGE_KEY = 'focus_omar_tarshan_v1';
+
+    // Date Helpers (Local YYYY-MM-DD)
+    function getOffsetDate(daysOffset = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + daysOffset);
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function formatDisplayDate(dateStr) {
+      if (!dateStr) return { text: 'No date', isOverdue: false, bucket: 'Later' };
+      const todayStr = getOffsetDate(0);
+      const tmrwStr = getOffsetDate(1);
+
+      if (dateStr < todayStr) {
+        const d = new Date(dateStr + 'T00:00:00');
+        const short = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        return { text: `${short} · Overdue`, isOverdue: true, bucket: 'Overdue' };
+      }
+      if (dateStr === todayStr) {
+        return { text: 'Today', isOverdue: false, bucket: 'Today' };
+      }
+      if (dateStr === tmrwStr) {
+        return { text: 'Tomorrow', isOverdue: false, bucket: 'Tomorrow' };
+      }
+      const d = new Date(dateStr + 'T00:00:00');
+      const short = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      return { text: short, isOverdue: false, bucket: 'Later' };
+    }
+
+    // Default Lists & Starter Tasks (40% complete out of the box)
+    const DEFAULT_LISTS = [
+      { id: 'Work', name: 'Work', color: '#4F46E5' },
+      { id: 'Personal', name: 'Personal', color: '#9333EA' },
+      { id: 'Study', name: 'Study', color: '#0D9488' }
+    ];
+
+    function getDefaultTasks() {
+      return [
+        {
+          id: 'task-1',
+          title: 'Review quarterly product roadmap with design team',
+          listId: 'Work',
+          priority: 'high',
+          dueDate: getOffsetDate(0),
+          completed: false,
+          archived: false,
+          subtasks: [
+            { id: 'st-1', text: 'Gather Q4 KPI metrics from analytics', done: true },
+            { id: 'st-2', text: 'Finalize wireframes for dashboard v2', done: false },
+            { id: 'st-3', text: 'Share presentation deck before standup', done: false }
+          ]
+        },
+        {
+          id: 'task-2',
+          title: 'Finalize branding guidelines for Focus app',
+          listId: 'Work',
+          priority: 'medium',
+          dueDate: getOffsetDate(1),
+          completed: false,
+          archived: false,
+          subtasks: [
+            { id: 'st-4', text: 'Export metallic gold OT monogram vectors', done: true },
+            { id: 'st-5', text: 'Verify Dark/Neon contrast ratios', done: false }
+          ]
+        },
+        {
+          id: 'task-3',
+          title: 'Finish chapter 4 of the design course',
+          listId: 'Study',
+          priority: 'low',
+          dueDate: getOffsetDate(-5),
+          completed: false,
+          archived: false,
+          subtasks: []
+        },
+        {
+          id: 'task-4',
+          title: 'Daily standup meeting',
+          listId: 'Work',
+          priority: 'medium',
+          dueDate: getOffsetDate(0),
+          completed: true,
+          archived: false,
+          subtasks: []
+        },
+        {
+          id: 'task-5',
+          title: 'Buy coffee beans for the office',
+          listId: 'Personal',
+          priority: 'low',
+          dueDate: getOffsetDate(0),
+          completed: true,
+          archived: false,
+          subtasks: []
+        }
+      ];
+    }
+
+    // Application State
+    let state = {
+      tasks: [],
+      lists: [],
+      darkMode: false,
+      soundEnabled: true,
+      activeView: 'all', // 'all' | 'today' | 'upcoming' | 'timeline' | 'completed' | 'archive' | 'list:<id>'
+      statusFilter: 'all', // 'all' | 'active' | 'completed'
+      expandedTaskId: null
+    };
+
+    let lastUndoSnapshot = null;
+    let draggedTaskId = null;
+    let selectedNewListColor = '#00F0FF';
+
+    // ==================== PERSISTENCE (localStorage) ====================
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state.tasks = Array.isArray(parsed.tasks) ? parsed.tasks : getDefaultTasks();
+          state.lists = Array.isArray(parsed.lists) && parsed.lists.length ? parsed.lists : [...DEFAULT_LISTS];
+          state.darkMode = Boolean(parsed.darkMode);
+          state.soundEnabled = parsed.soundEnabled !== undefined ? Boolean(parsed.soundEnabled) : true;
+          return;
+        }
+      } catch (e) {
+        console.error('Error loading localStorage:', e);
+      }
+      state.tasks = getDefaultTasks();
+      state.lists = [...DEFAULT_LISTS];
+      saveState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          tasks: state.tasks,
+          lists: state.lists,
+          darkMode: state.darkMode,
+          soundEnabled: state.soundEnabled
+        }));
+      } catch (e) {
+        console.error('Error saving localStorage:', e);
+      }
+    }
+
+    // ==================== WEB AUDIO API SYNTHESIZER ====================
+    let audioCtx = null;
+    function playSound(type) {
+      if (!state.soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContext();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === 'complete') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(523.25, now); // C5
+          osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.12); // G5
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+          osc.start(now);
+          osc.stop(now + 0.28);
+        } else if (type === 'celebrate') {
+          [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.type = 'triangle';
+            o.connect(g);
+            g.connect(audioCtx.destination);
+            o.frequency.setValueAtTime(freq, now + idx * 0.08);
+            g.gain.setValueAtTime(0.11, now + idx * 0.08);
+            g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.35);
+            o.start(now + idx * 0.08);
+            o.stop(now + idx * 0.08 + 0.35);
+          });
+        } else if (type === 'add') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(420, now);
+          osc.frequency.exponentialRampToValueAtTime(580, now + 0.07);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        } else {
+          // subtle tick
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(340, now);
+          gain.gain.setValueAtTime(0.05, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+          osc.start(now);
+          osc.stop(now + 0.06);
+        }
+      } catch (err) {
+        // Ignore audio errors if blocked by browser policy
+      }
+    }
+
+    // ==================== CANVAS PARTICLE CONFETTI ENGINE ====================
+    const confettiCanvas = document.getElementById('confetti-canvas');
+    const cCtx = confettiCanvas.getContext('2d');
+    let confettiParticles = [];
+    let confettiRunning = false;
+
+    function resizeConfettiCanvas() {
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeConfettiCanvas);
+
+    function fireConfetti(bigCelebration = false) {
+      const colors = state.darkMode
+        ? ['#00F0FF', '#FF0055', '#D4AF37', '#6366F1', '#10B981']
+        : ['#4F46E5', '#818CF8', '#10B981', '#F59E0B', '#EC4899'];
+
+      const count = bigCelebration ? 130 : 38;
+      const originX = bigCelebration ? window.innerWidth / 2 : window.innerWidth * 0.55;
+      const originY = bigCelebration ? window.innerHeight * 0.35 : window.innerHeight * 0.45;
+
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = (bigCelebration ? 6 : 4) + Math.random() * (bigCelebration ? 9 : 5);
+        confettiParticles.push({
+          x: originX + (Math.random() - 0.5) * (bigCelebration ? 220 : 60),
+          y: originY,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - (bigCelebration ? 5 : 3),
+          size: 4 + Math.random() * 5,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          rot: Math.random() * 360,
+          vRot: (Math.random() - 0.5) * 12,
+          alpha: 1
+        });
+      }
+      if (!confettiRunning) {
+        confettiRunning = true;
+        requestAnimationFrame(animateConfetti);
+      }
+    }
+
+    function animateConfetti() {
+      cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      confettiParticles.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.22; // gravity
+        p.rot += p.vRot;
+        p.alpha -= 0.013;
+
+        cCtx.save();
+        cCtx.globalAlpha = Math.max(0, p.alpha);
+        cCtx.translate(p.x, p.y);
+        cCtx.rotate((p.rot * Math.PI) / 180);
+        cCtx.fillStyle = p.color;
+        cCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+        cCtx.restore();
+      });
+
+      confettiParticles = confettiParticles.filter(p => p.alpha > 0);
+      if (confettiParticles.length > 0) {
+        requestAnimationFrame(animateConfetti);
+      } else {
+        confettiRunning = false;
+        cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      }
+    }
+
+    // ==================== POMODORO TIMER ====================
+    let pomoMode = 'focus';
+    let pomoTotalSeconds = 25 * 60;
+    let pomoRemaining = 25 * 60;
+    let pomoInterval = null;
+
+    function setPomoMode(mode) {
+      pomoMode = mode;
+      clearInterval(pomoInterval);
+      pomoInterval = null;
+      pomoTotalSeconds = mode === 'focus' ? 25 * 60 : 5 * 60;
+      pomoRemaining = pomoTotalSeconds;
+      document.getElementById('pomo-toggle-btn').textContent = 'Start';
+
+      const fBtn = document.getElementById('pomo-btn-focus');
+      const bBtn = document.getElementById('pomo-btn-break');
+      if (mode === 'focus') {
+        fBtn.className = 'px-2 py-0.5 rounded-md bg-white dark:bg-[#1F2436] text-[#4F46E5] dark:text-[#00F0FF] shadow-2xs cursor-pointer';
+        bBtn.className = 'px-2 py-0.5 rounded-md text-[#64748B] dark:text-slate-400 cursor-pointer';
+      } else {
+        bBtn.className = 'px-2 py-0.5 rounded-md bg-white dark:bg-[#1F2436] text-[#4F46E5] dark:text-[#00F0FF] shadow-2xs cursor-pointer';
+        fBtn.className = 'px-2 py-0.5 rounded-md text-[#64748B] dark:text-slate-400 cursor-pointer';
+      }
+      updatePomoUI();
+    }
+
+    function updatePomoUI() {
+      const m = String(Math.floor(pomoRemaining / 60)).padStart(2, '0');
+      const s = String(pomoRemaining % 60).padStart(2, '0');
+      document.getElementById('pomo-time-display').textContent = `${m}:${s}`;
+      const ring = document.getElementById('pomo-ring-circle');
+      const circumference = 144.5;
+      const offset = circumference * (1 - pomoRemaining / pomoTotalSeconds);
+      ring.style.strokeDashoffset = offset;
+    }
+
+    function togglePomo() {
+      const btn = document.getElementById('pomo-toggle-btn');
+      const dot = document.getElementById('pomo-status-dot');
+      if (pomoInterval) {
+        clearInterval(pomoInterval);
+        pomoInterval = null;
+        btn.textContent = 'Resume';
+        dot.classList.remove('animate-pulse');
+      } else {
+        playSound('tick');
+        btn.textContent = 'Pause';
+        dot.classList.add('animate-pulse');
+        pomoInterval = setInterval(() => {
+          if (pomoRemaining > 0) {
+            pomoRemaining--;
+            updatePomoUI();
+          } else {
+            clearInterval(pomoInterval);
+            pomoInterval = null;
+            btn.textContent = 'Start';
+            dot.classList.remove('animate-pulse');
+            playSound('celebrate');
+            fireConfetti(true);
+            showToast(pomoMode === 'focus' ? 'Focus session complete! Time for a break 🎉' : 'Break finished! Ready to focus?');
+          }
+        }, 1000);
+      }
+    }
+
+    function resetPomo() {
+      clearInterval(pomoInterval);
+      pomoInterval = null;
+      pomoRemaining = pomoTotalSeconds;
+      document.getElementById('pomo-toggle-btn').textContent = 'Start';
+      document.getElementById('pomo-status-dot').classList.remove('animate-pulse');
+      updatePomoUI();
+    }
+
+    function focusOnTask(taskId) {
+      const t = state.tasks.find(x => x.id === taskId);
+      if (!t) return;
+      document.getElementById('pomo-task-name').textContent = t.title;
+      setPomoMode('focus');
+      togglePomo();
+      showToast(`Pomodoro started for: ${t.title}`);
+    }
+
+    // ==================== THEME & SOUND CONTROLS ====================
+    function applyTheme() {
+      const html = document.documentElement;
+      const knob = document.getElementById('theme-knob');
+      if (state.darkMode) {
+        html.classList.add('dark');
+        knob.classList.remove('translate-x-1');
+        knob.classList.add('translate-x-6');
+      } else {
+        html.classList.remove('dark');
+        knob.classList.remove('translate-x-6');
+        knob.classList.add('translate-x-1');
+      }
+    }
+
+    function toggleTheme() {
+      state.darkMode = !state.darkMode;
+      applyTheme();
+      saveState();
+      playSound('tick');
+    }
+
+    function applySoundUI() {
+      const sw = document.getElementById('sound-switch');
+      const knob = document.getElementById('sound-knob');
+      if (state.soundEnabled) {
+        sw.classList.add('bg-indigoBrand-600', 'dark:bg-neon-crimson/40');
+        sw.classList.remove('bg-slate-200', 'dark:bg-slate-800');
+        knob.classList.add('translate-x-6');
+        knob.classList.remove('translate-x-1');
+      } else {
+        sw.classList.remove('bg-indigoBrand-600', 'dark:bg-neon-crimson/40');
+        sw.classList.add('bg-slate-200', 'dark:bg-slate-800');
+        knob.classList.remove('translate-x-6');
+        knob.classList.add('translate-x-1');
+      }
+    }
+
+    function toggleSound() {
+      state.soundEnabled = !state.soundEnabled;
+      applySoundUI();
+      saveState();
+      if (state.soundEnabled) playSound('tick');
+    }
+
+    // ==================== TASK CRUD & SUBTASKS ====================
+    function setQuickDate(offset) {
+      document.getElementById('quick-date').value = getOffsetDate(offset);
+      playSound('tick');
+    }
+
+    function handleAddTask(e) {
+      e.preventDefault();
+      const input = document.getElementById('quick-task-input');
+      const title = input.value.trim();
+      if (!title) return;
+
+      const listId = document.getElementById('quick-list').value || 'Work';
+      const newTask = {
+        id: 'task-' + Date.now(),
+        title,
+        listId,
+        priority: document.getElementById('quick-priority').value,
+        dueDate: document.getElementById('quick-date').value || getOffsetDate(0),
+        completed: false,
+        archived: false,
+        subtasks: []
+      };
+
+      state.tasks.unshift(newTask);
+      input.value = '';
+      saveState();
+      playSound('add');
+      renderApp();
+      showToast('Task added');
+    }
+
+    function toggleTaskComplete(id) {
+      const task = state.tasks.find(t => t.id === id);
+      if (!task) return;
+      task.completed = !task.completed;
+      saveState();
+      renderApp();
+
+      if (task.completed) {
+        const unarchived = state.tasks.filter(t => !t.archived);
+        const allDone = unarchived.length > 0 && unarchived.every(t => t.completed);
+        if (allDone) {
+          playSound('celebrate');
+          fireConfetti(true);
+          showToast('100% Completed! Incredible focus 🏆');
+        } else {
+          playSound('complete');
+          fireConfetti(false);
+        }
+      } else {
+        playSound('tick');
+      }
+    }
+
+    function toggleExpandTask(id) {
+      state.expandedTaskId = state.expandedTaskId === id ? null : id;
+      renderApp();
+    }
+
+    function addSubtask(e, taskId) {
+      e.preventDefault();
+      const input = document.getElementById(`sub-input-${taskId}`);
+      const text = input.value.trim();
+      if (!text) return;
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      task.subtasks.push({ id: 'st-' + Date.now(), text, done: false });
+      input.value = '';
+      saveState();
+      playSound('add');
+      renderApp();
+    }
+
+    function toggleSubtask(taskId, subId) {
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      const sub = task.subtasks.find(s => s.id === subId);
+      if (sub) sub.done = !sub.done;
+      saveState();
+      playSound('tick');
+      renderApp();
+    }
+
+    function deleteSubtask(taskId, subId) {
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      task.subtasks = task.subtasks.filter(s => s.id !== subId);
+      saveState();
+      renderApp();
+    }
+
+    function archiveTask(id) {
+      lastUndoSnapshot = JSON.stringify(state.tasks);
+      const task = state.tasks.find(t => t.id === id);
+      if (!task) return;
+      task.archived = true;
+      saveState();
+      renderApp();
+      showToast('Task moved to Archive', true);
+    }
+
+    function restoreTask(id) {
+      const task = state.tasks.find(t => t.id === id);
+      if (!task) return;
+      task.archived = false;
+      saveState();
+      playSound('add');
+      renderApp();
+      showToast('Task restored');
+    }
+
+    function deleteTaskForever(id) {
+      lastUndoSnapshot = JSON.stringify(state.tasks);
+      state.tasks = state.tasks.filter(t => t.id !== id);
+      saveState();
+      renderApp();
+      showToast('Task permanently deleted', true);
+    }
+
+    function archiveCompletedTasks() {
+      const toArchive = state.tasks.filter(t => !t.archived && t.completed);
+      if (toArchive.length === 0) {
+        showToast('No completed tasks to archive');
+        return;
+      }
+      lastUndoSnapshot = JSON.stringify(state.tasks);
+      toArchive.forEach(t => (t.archived = true));
+      saveState();
+      renderApp();
+      showToast(`Archived ${toArchive.length} completed task(s)`, true);
+    }
+
+    function executeUndo() {
+      if (!lastUndoSnapshot) return;
+      state.tasks = JSON.parse(lastUndoSnapshot);
+      lastUndoSnapshot = null;
+      saveState();
+      renderApp();
+      showToast('Action undone');
+    }
+
+    // ==================== EDIT TASK MODAL ====================
+    function openEditModal(id) {
+      const task = state.tasks.find(t => t.id === id);
+      if (!task) return;
+      document.getElementById('edit-task-id').value = task.id;
+      document.getElementById('edit-task-title').value = task.title;
+      document.getElementById('edit-task-priority').value = task.priority;
+      document.getElementById('edit-task-date').value = task.dueDate || '';
+      const sel = document.getElementById('edit-task-list');
+      sel.innerHTML = state.lists.map(l => `<option value="${l.id}" ${l.id === task.listId ? 'selected' : ''}>${l.name}</option>`).join('');
+      const modal = document.getElementById('edit-task-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeEditModal() {
+      const modal = document.getElementById('edit-task-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function handleSaveEdit(e) {
+      e.preventDefault();
+      const id = document.getElementById('edit-task-id').value;
+      const task = state.tasks.find(t => t.id === id);
+      if (!task) return;
+      task.title = document.getElementById('edit-task-title').value.trim();
+      task.priority = document.getElementById('edit-task-priority').value;
+      task.dueDate = document.getElementById('edit-task-date').value;
+      task.listId = document.getElementById('edit-task-list').value;
+      saveState();
+      closeEditModal();
+      renderApp();
+      showToast('Task saved');
+    }
+
+    // ==================== CUSTOM LISTS ====================
+    const LIST_COLORS = ['#4F46E5', '#00F0FF', '#FF0055', '#9333EA', '#0D9488', '#F59E0B', '#10B981'];
+
+    function openNewListModal() {
+      const row = document.getElementById('color-picker-row');
+      row.innerHTML = LIST_COLORS.map(c => `
+        <button type="button" onclick="selectListColor('${c}')" style="background:${c}" class="w-7 h-7 rounded-full transition-transform cursor-pointer ${c === selectedNewListColor ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white scale-110' : 'opacity-80 hover:opacity-100'}"></button>
+      `).join('');
+      const modal = document.getElementById('new-list-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      document.getElementById('new-list-name').focus();
+    }
+
+    function selectListColor(color) {
+      selectedNewListColor = color;
+      openNewListModal();
+    }
+
+    function closeNewListModal() {
+      const modal = document.getElementById('new-list-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function handleCreateList(e) {
+      e.preventDefault();
+      const input = document.getElementById('new-list-name');
+      const name = input.value.trim();
+      if (!name) return;
+      if (state.lists.some(l => l.name.toLowerCase() === name.toLowerCase())) {
+        showToast('A list with that name already exists');
+        return;
+      }
+      state.lists.push({ id: name, name, color: selectedNewListColor });
+      input.value = '';
+      saveState();
+      closeNewListModal();
+      renderApp();
+      showToast(`List "${name}" created`);
+    }
+
+    // ==================== NAVIGATION & FILTERS ====================
+    function switchView(view) {
+      state.activeView = view;
+      // Close mobile sidebar if open
+      const sb = document.getElementById('sidebar');
+      if (!sb.classList.contains('-translate-x-full') && window.innerWidth < 1024) {
+        toggleMobileSidebar();
+      }
+      renderApp();
+    }
+
+    function setStatusFilter(status) {
+      state.statusFilter = status;
+      renderApp();
+    }
+
+    // ==================== DRAG-AND-DROP REORDERING ====================
+    function onDragStart(e, id) {
+      draggedTaskId = id;
+      e.dataTransfer.effectAllowed = 'move';
+      e.currentTarget.classList.add('dragging');
+    }
+
+    function onDragOver(e) {
+      e.preventDefault();
+      e.currentTarget.classList.add('drag-over');
+    }
+
+    function onDragLeave(e) {
+      e.currentTarget.classList.remove('drag-over');
+    }
+
+    function onDrop(e, targetId) {
+      e.preventDefault();
+      e.currentTarget.classList.remove('drag-over');
+      if (!draggedTaskId || draggedTaskId === targetId) return;
+
+      const fromIdx = state.tasks.findIndex(t => t.id === draggedTaskId);
+      const toIdx = state.tasks.findIndex(t => t.id === targetId);
+      if (fromIdx === -1 || toIdx === -1) return;
+
+      const [moved] = state.tasks.splice(fromIdx, 1);
+      state.tasks.splice(toIdx, 0, moved);
+      saveState();
+      renderApp();
+    }
+
+    function onDragEnd(e) {
+      draggedTaskId = null;
+      e.currentTarget.classList.remove('dragging');
+      document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+    }
+
+    // ==================== CURSOR SPOTLIGHT TRACKER ====================
+    function attachSpotlightListeners() {
+      document.querySelectorAll('.spotlight-card').forEach(card => {
+        card.onmousemove = (e) => {
+          const rect = card.getBoundingClientRect();
+          card.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+          card.style.setProperty('--my', `${e.clientY - rect.top}px`);
+        };
+      });
+    }
+
+    // ==================== MASTER RENDERER ====================
+    function renderApp() {
+      const todayStr = getOffsetDate(0);
+      const unarchived = state.tasks.filter(t => !t.archived);
+      const archived = state.tasks.filter(t => t.archived);
+
+      // 1. Update Sidebar Counts
+      document.getElementById('cnt-all').textContent = unarchived.length;
+      document.getElementById('cnt-today').textContent = unarchived.filter(t => t.dueDate === todayStr && !t.completed).length;
+      document.getElementById('cnt-upcoming').textContent = unarchived.filter(t => t.dueDate > todayStr && !t.completed).length;
+      document.getElementById('cnt-timeline').textContent = unarchived.filter(t => !t.completed).length;
+      document.getElementById('cnt-completed').textContent = unarchived.filter(t => t.completed).length;
+      document.getElementById('cnt-archive').textContent = archived.length;
+
+      // Highlight active sidebar nav
+      document.querySelectorAll('.sidebar-nav-btn').forEach(btn => {
+        const isActive = btn.dataset.nav === state.activeView;
+        btn.className = `sidebar-nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition-all cursor-pointer ${
+          isActive
+            ? 'bg-[#EEF2FF] dark:bg-neon-cyan/12 text-[#4F46E5] dark:text-neon-cyan font-bold'
+            : 'text-[#475569] dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#141824] font-medium'
+        }`;
+      });
+
+      // 2. Render Sidebar Lists & Quick-Add List Selector
+      const listsContainer = document.getElementById('sidebar-lists');
+      listsContainer.innerHTML = state.lists.map(list => {
+        const count = unarchived.filter(t => t.listId === list.id && !t.completed).length;
+        const isActive = state.activeView === `list:${list.id}`;
+        return `
+          <button onclick="switchView('list:${list.id}')" class="w-full flex items-center justify-between px-3.5 py-2 rounded-xl text-sm transition-all cursor-pointer ${
+            isActive
+              ? 'bg-[#EEF2FF] dark:bg-neon-cyan/12 text-[#4F46E5] dark:text-neon-cyan font-bold'
+              : 'text-[#475569] dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#141824] font-medium'
+          }">
+            <span class="flex items-center gap-3 truncate">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${list.color}"></span>
+              <span class="truncate">${list.name}</span>
+            </span>
+            <span class="text-xs font-semibold">${count}</span>
+          </button>
+        `;
+      }).join('');
+
+      const quickListSel = document.getElementById('quick-list');
+      const prevVal = quickListSel.value;
+      quickListSel.innerHTML = state.lists.map(l => `<option value="${l.id}">${l.name}</option>`).join('');
+      if (prevVal && state.lists.some(l => l.id === prevVal)) quickListSel.value = prevVal;
+
+      // 3. Update Progress Card
+      const total = unarchived.length;
+      const done = unarchived.filter(t => t.completed).length;
+      const pct = total === 0 ? 0 : Math.round((done / total) * 100);
+      document.getElementById('progress-label').textContent = `${done} of ${total} completed`;
+      document.getElementById('progress-percent').textContent = `${pct}%`;
+      document.getElementById('progress-bar').style.width = `${pct}%`;
+
+      const badge = document.getElementById('motivation-badge');
+      if (pct === 100 && total > 0) badge.textContent = 'All done! Legend 🏆';
+      else if (pct >= 75) badge.textContent = 'Almost there 🚀';
+      else if (pct >= 40) badge.textContent = 'Building momentum ⚡';
+      else if (pct > 0) badge.textContent = 'Great start ✨';
+      else badge.textContent = 'Ready to conquer 🎯';
+
+      // 4. Update Page Title & Show/Hide Controls per View
+      const titleMap = {
+        all: ['My Tasks', 'Stay organized and focused on your goals.'],
+        today: ['Today', 'Focus on what matters most right now.'],
+        upcoming: ['Upcoming', 'Plan ahead for tomorrow and beyond.'],
+        timeline: ['Timeline', 'Chronological overview of your schedule.'],
+        completed: ['Completed', 'Celebrate everything you have accomplished.'],
+        archive: ['Archive Vault', 'Restore shelved tasks anytime or clear them permanently.']
+      };
+      if (state.activeView.startsWith('list:')) {
+        const lid = state.activeView.replace('list:', '');
+        document.getElementById('page-title').textContent = lid;
+        document.getElementById('page-subtitle').textContent = `Tasks tagged under ${lid}`;
+      } else {
+        const [t, s] = titleMap[state.activeView] || titleMap.all;
+        document.getElementById('page-title').textContent = t;
+        document.getElementById('page-subtitle').textContent = s;
+      }
+
+      document.getElementById('quick-add-section').classList.toggle('hidden', state.activeView === 'archive');
+      document.getElementById('filter-row').classList.toggle('hidden', state.activeView === 'timeline' || state.activeView === 'archive' || state.activeView === 'completed');
+
+      // Highlight status pills
+      document.querySelectorAll('.status-pill').forEach(btn => {
+        const active = btn.dataset.status === state.statusFilter;
+        btn.className = `status-pill px-4 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+          active
+            ? 'bg-[#4F46E5] dark:bg-neon-cyan text-white dark:text-[#07080C] shadow-sm'
+            : 'bg-white dark:bg-[#11131A] text-[#64748B] dark:text-slate-400 border border-[#E2E8F0] dark:border-[#1F2436] hover:text-[#0F172A] dark:hover:text-white'
+        }`;
+      });
+
+      // 5. Render Main Workspace Content
+      if (state.activeView === 'timeline') {
+        renderTimelineView(unarchived);
+      } else if (state.activeView === 'archive') {
+        renderArchiveView(archived);
+      } else {
+        renderTaskListView(unarchived, todayStr);
+      }
+
+      attachSpotlightListeners();
+    }
+
+    function getFilteredAndSortedTasks(unarchived, todayStr) {
+      const search = (document.getElementById('search-input').value || '').trim().toLowerCase();
+      const sortBy = document.getElementById('sort-select').value;
+
+      let list = unarchived.filter(t => {
+        if (state.activeView === 'today' && t.dueDate !== todayStr) return false;
+        if (state.activeView === 'upcoming' && !(t.dueDate > todayStr)) return false;
+        if (state.activeView === 'completed' && !t.completed) return false;
+        if (state.activeView.startsWith('list:') && t.listId !== state.activeView.replace('list:', '')) return false;
+
+        if (state.activeView !== 'completed') {
+          if (state.statusFilter === 'active' && t.completed) return false;
+          if (state.statusFilter === 'completed' && !t.completed) return false;
+        }
+
+        if (search && !t.title.toLowerCase().includes(search) && !t.listId.toLowerCase().includes(search)) return false;
+        return true;
+      });
+
+      const prioRank = { high: 1, medium: 2, low: 3 };
+      if (sortBy === 'priority') list.sort((a, b) => prioRank[a.priority] - prioRank[b.priority]);
+      else if (sortBy === 'dueDate') list.sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
+      else if (sortBy === 'alpha') list.sort((a, b) => a.title.localeCompare(b.title));
+
+      return list;
+    }
+
+    function renderTaskListView(unarchived, todayStr) {
+      const container = document.getElementById('workspace-content');
+      const items = getFilteredAndSortedTasks(unarchived, todayStr);
+
+      if (items.length === 0) {
+        container.innerHTML = `
+          <div class="rounded-2xl border border-dashed border-[#CBD5E1] dark:border-[#1F2436] bg-white/60 dark:bg-[#11131A]/50 p-12 text-center space-y-2">
+            <div class="w-12 h-12 rounded-2xl bg-[#EEF2FF] dark:bg-neon-cyan/10 text-[#4F46E5] dark:text-neon-cyan mx-auto flex items-center justify-center">
+              <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+            </div>
+            <p class="text-sm font-bold text-[#0F172A] dark:text-white">No tasks found here</p>
+            <p class="text-xs text-[#64748B] dark:text-slate-400">Add a new task above or try a different filter.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = items.map(task => renderTaskCardHTML(task)).join('');
+    }
+
+    function renderTaskCardHTML(task) {
+      const listObj = state.lists.find(l => l.id === task.listId) || { name: task.listId, color: '#4F46E5' };
+      const dateInfo = formatDisplayDate(task.dueDate);
+      const isExpanded = state.expandedTaskId === task.id;
+      const doneSub = task.subtasks.filter(s => s.done).length;
+      const totalSub = task.subtasks.length;
+
+      const prioStyles = {
+        high: 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400',
+        medium: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+        low: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
+      };
+      const prioLabels = { high: 'High', medium: 'Medium', low: 'Low' };
+
+      return `
+        <div
+          draggable="true"
+          ondragstart="onDragStart(event, '${task.id}')"
+          ondragover="onDragOver(event)"
+          ondragleave="onDragLeave(event)"
+          ondrop="onDrop(event, '${task.id}')"
+          ondragend="onDragEnd(event)"
+          class="spotlight-card task-enter group rounded-2xl border px-4 sm:px-5 py-3.5 shadow-2xs ${task.completed ? 'opacity-80' : ''}"
+        >
+          <div class="relative z-10 flex items-center justify-between gap-3">
+            <!-- Left: Drag Handle + Animated Checkbox + Title -->
+            <div class="flex items-center gap-3 min-w-0 flex-1">
+              <span title="Drag to reorder" class="hidden sm:flex text-[#CBD5E1] dark:text-slate-600 hover:text-[#64748B] cursor-grab active:cursor-grabbing shrink-0">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>
+              </span>
+
+              <button
+                onclick="toggleTaskComplete('${task.id}')"
+                aria-label="Toggle task"
+                class="task-check-btn shrink-0 flex items-center justify-center cursor-pointer ${
+                  task.completed
+                    ? 'bg-[#818CF8] dark:bg-neon-cyan border-2 border-[#818CF8] dark:border-neon-cyan text-white dark:text-[#07080C]'
+                    : 'bg-white dark:bg-transparent border-2 border-[#CBD5E1] dark:border-slate-600 hover:border-[#4F46E5] dark:hover:border-neon-cyan'
+                }"
+              >
+                ${task.completed ? `<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path class="check-stroke" stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>` : ''}
+              </button>
+
+              <div onclick="toggleExpandTask('${task.id}')" class="min-w-0 flex-1 cursor-pointer">
+                <p dir="auto" class="text-sm sm:text-[15px] font-medium truncate transition-all ${task.completed ? 'line-through text-[#94A3B8] dark:text-slate-500' : 'text-[#0F172A] dark:text-white'}">
+                  ${task.title}
+                </p>
+                <!-- Mobile Metadata Row -->
+                <div class="flex sm:hidden flex-wrap items-center gap-1.5 mt-1.5">
+                  <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold" style="background:${listObj.color}18; color:${listObj.color}">${listObj.name}</span>
+                  <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold ${prioStyles[task.priority]}">${prioLabels[task.priority]}</span>
+                  <span class="text-[10px] font-medium ${dateInfo.isOverdue && !task.completed ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-[#64748B]'}">${dateInfo.text}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Subtasks Pill + List Badge + Priority + Due Date + Hover Actions -->
+            <div class="flex items-center gap-2 shrink-0">
+              ${totalSub > 0 ? `
+                <button onclick="toggleExpandTask('${task.id}')" class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-medium text-[#64748B] dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1E2333] cursor-pointer">
+                  <span>${doneSub}/${totalSub} subtasks</span>
+                </button>
+              ` : ''}
+
+              <span class="hidden sm:inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold" style="background:${listObj.color}1A; color:${listObj.color}">
+                ${listObj.name}
+              </span>
+
+              ${!task.completed ? `
+                <span class="hidden sm:inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${prioStyles[task.priority]}">
+                  ${prioLabels[task.priority]}
+                </span>
+                <span class="hidden sm:inline-block text-xs font-medium min-w-[54px] text-right ${dateInfo.isOverdue ? 'text-rose-600 dark:text-neon-crimson font-bold' : 'text-[#64748B] dark:text-slate-400'}">
+                  ${dateInfo.text}
+                </span>
+              ` : ''}
+
+              <!-- Quick Hover Actions -->
+              <div class="flex items-center gap-1 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                <button onclick="focusOnTask('${task.id}')" title="Start Pomodoro for this task" class="p-1.5 rounded-lg bg-slate-100/80 dark:bg-[#1E2333] text-[#64748B] dark:text-slate-300 hover:text-[#4F46E5] dark:hover:text-neon-cyan transition-colors cursor-pointer">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </button>
+                <button onclick="openEditModal('${task.id}')" title="Edit task" class="p-1.5 rounded-lg bg-slate-100/80 dark:bg-[#1E2333] text-[#64748B] dark:text-slate-300 hover:text-[#4F46E5] dark:hover:text-neon-cyan transition-colors cursor-pointer">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                </button>
+                <button onclick="archiveTask('${task.id}')" title="Archive task" class="p-1.5 rounded-lg bg-slate-100/80 dark:bg-[#1E2333] text-[#64748B] dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
+                </button>
+                <button onclick="deleteTaskForever('${task.id}')" title="Delete task" class="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-500/15 text-rose-500 hover:bg-rose-500 hover:text-white transition-colors cursor-pointer">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Inline Subtasks Accordion -->
+          ${isExpanded ? `
+            <div class="relative z-10 mt-3.5 pt-3.5 border-t border-[#E2E8F0] dark:border-[#1F2436] pl-2 sm:pl-10 space-y-2">
+              <div class="flex items-center justify-between text-xs font-semibold text-[#64748B] dark:text-slate-400 mb-1">
+                <span>Subtasks (${doneSub}/${totalSub})</span>
+              </div>
+              ${task.subtasks.map(sub => `
+                <div class="flex items-center justify-between gap-2 group/sub py-1">
+                  <label class="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
+                    <input type="checkbox" ${sub.done ? 'checked' : ''} onchange="toggleSubtask('${task.id}', '${sub.id}')" class="accent-[#4F46E5] dark:accent-[#00F0FF] w-3.5 h-3.5 rounded cursor-pointer" />
+                    <span dir="auto" class="text-xs sm:text-sm truncate ${sub.done ? 'line-through text-[#94A3B8]' : 'text-[#334155] dark:text-slate-200'}">${sub.text}</span>
+                  </label>
+                  <button onclick="deleteSubtask('${task.id}', '${sub.id}')" class="opacity-60 hover:opacity-100 text-rose-500 p-1 cursor-pointer">
+                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                  </button>
+                </div>
+              `).join('')}
+
+              <form onsubmit="addSubtask(event, '${task.id}')" class="flex items-center gap-2 pt-1">
+                <input id="sub-input-${task.id}" type="text" dir="auto" placeholder="Add a subtask step..." class="flex-1 bg-[#F8FAFC] dark:bg-[#07080C] border border-[#E2E8F0] dark:border-[#1F2436] rounded-lg px-3 py-1.5 text-xs text-[#0F172A] dark:text-white focus:outline-none focus:border-[#4F46E5] dark:focus:border-[#00F0FF]" />
+                <button type="submit" class="px-3 py-1.5 rounded-lg bg-[#EEF2FF] dark:bg-neon-cyan/15 text-[#4F46E5] dark:text-neon-cyan text-xs font-bold hover:opacity-90 cursor-pointer">+ Add</button>
+              </form>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderTimelineView(unarchived) {
+      const container = document.getElementById('workspace-content');
+      const buckets = ['Overdue', 'Today', 'Tomorrow', 'Later'];
+      const bucketColors = {
+        Overdue: 'bg-rose-500 text-white',
+        Today: 'bg-[#4F46E5] dark:bg-neon-cyan text-white dark:text-[#07080C]',
+        Tomorrow: 'bg-amber-500 text-white',
+        Later: 'bg-slate-600 text-white'
+      };
+
+      container.innerHTML = buckets.map(bucket => {
+        const group = unarchived.filter(t => formatDisplayDate(t.dueDate).bucket === bucket);
+        return `
+          <div class="mb-7">
+            <div class="flex items-center gap-3 mb-3.5">
+              <span class="px-3 py-1 rounded-lg text-xs font-bold ${bucketColors[bucket]}">${bucket}</span>
+              <div class="h-px flex-1 bg-[#E2E8F0] dark:bg-[#1F2436]"></div>
+              <span class="text-xs text-[#64748B] dark:text-slate-400">${group.length} task(s)</span>
+            </div>
+            ${group.length === 0
+              ? `<p class="text-xs text-[#94A3B8] pl-4">No tasks scheduled for ${bucket.toLowerCase()}.</p>`
+              : `<div class="pl-5 ml-3 border-l-2 border-[#E2E8F0] dark:border-[#1F2436] space-y-3">
+                  ${group.map(t => renderTaskCardHTML(t)).join('')}
+                </div>`
+            }
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderArchiveView(archived) {
+      const container = document.getElementById('workspace-content');
+      if (archived.length === 0) {
+        container.innerHTML = `
+          <div class="rounded-2xl border border-dashed border-[#CBD5E1] dark:border-[#1F2436] bg-white/60 dark:bg-[#11131A]/50 p-12 text-center space-y-2">
+            <p class="text-sm font-bold text-[#0F172A] dark:text-white">Archive is empty</p>
+            <p class="text-xs text-[#64748B] dark:text-slate-400">Tasks you archive will appear safely here.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = archived.map(task => `
+        <div class="spotlight-card rounded-2xl border px-5 py-4 flex items-center justify-between gap-3">
+          <div class="relative z-10 min-w-0">
+            <p dir="auto" class="text-sm font-medium text-[#64748B] dark:text-slate-400 line-through truncate">${task.title}</p>
+            <span class="text-[11px] text-[#94A3B8]">${task.listId} · ${formatDisplayDate(task.dueDate).text}</span>
+          </div>
+          <div class="relative z-10 flex items-center gap-2 shrink-0">
+            <button onclick="restoreTask('${task.id}')" class="px-3 py-1.5 rounded-xl bg-[#EEF2FF] dark:bg-neon-cyan/15 text-[#4F46E5] dark:text-neon-cyan text-xs font-bold hover:opacity-90 cursor-pointer">Restore</button>
+            <button onclick="deleteTaskForever('${task.id}')" class="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 text-xs font-bold hover:bg-rose-600 hover:text-white transition-colors cursor-pointer">Delete Forever</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // ==================== MODALS & BACKUP HELPERS ====================
+    function openDevModal() {
+      const m = document.getElementById('dev-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+    function closeDevModal() {
+      const m = document.getElementById('dev-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function openBackupModal() {
+      document.getElementById('backup-json-area').value = JSON.stringify({ tasks: state.tasks, lists: state.lists }, null, 2);
+      const m = document.getElementById('backup-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+    function closeBackupModal() {
+      const m = document.getElementById('backup-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function exportDataJSON() {
+      const area = document.getElementById('backup-json-area');
+      area.select();
+      document.execCommand('copy');
+      showToast('Backup JSON copied to clipboard');
+    }
+
+    function importDataJSON() {
+      try {
+        const parsed = JSON.parse(document.getElementById('backup-json-area').value);
+        if (Array.isArray(parsed.tasks)) state.tasks = parsed.tasks;
+        if (Array.isArray(parsed.lists) && parsed.lists.length) state.lists = parsed.lists;
+        saveState();
+        closeBackupModal();
+        renderApp();
+        showToast('Tasks imported successfully');
+      } catch (e) {
+        showToast('Invalid JSON format');
+      }
+    }
+
+    function resetAllData() {
+      state.tasks = getDefaultTasks();
+      state.lists = [...DEFAULT_LISTS];
+      saveState();
+      closeBackupModal();
+      renderApp();
+      showToast('Demo tasks restored');
+    }
+
+    function toggleMobileSidebar() {
+      document.getElementById('sidebar').classList.toggle('-translate-x-full');
+      document.getElementById('sidebar-backdrop').classList.toggle('hidden');
+    }
+
+    // ==================== TOAST NOTIFICATION ====================
+    let toastTimeout = null;
+    function showToast(msg, allowUndo = false) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-message').textContent = msg;
+      const undoBtn = document.getElementById('toast-undo-btn');
+      if (allowUndo) undoBtn.classList.remove('hidden');
+      else undoBtn.classList.add('hidden');
+
+      toast.classList.remove('translate-y-24', 'opacity-0');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('translate-y-24', 'opacity-0');
+      }, allowUndo ? 5000 : 2800);
+    }
+
+    // ==================== KEYBOARD SHORTCUTS ====================
+    document.addEventListener('keydown', (e) => {
+      const tag = document.activeElement.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (e.key === '/') {
+        e.preventDefault();
+        document.getElementById('search-input').focus();
+      } else if (e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        document.getElementById('quick-task-input').focus();
+      } else if (e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        toggleTheme();
+      }
+    });
+
+    // ==================== BOOTSTRAP ====================
+    window.onload = function () {
+      resizeConfettiCanvas();
+      loadState();
+      applyTheme();
+      applySoundUI();
+      document.getElementById('quick-date').value = getOffsetDate(0);
+      updatePomoUI();
+      renderApp();
+    };
+  </script>
+</body>
+</html>
